@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-test:
+    name: Build & test (GCC 16, Arch Linux)
+    runs-on: ubuntu-latest
+    # Arch Linux's rolling release ships GCC 16; mainstream Ubuntu/Debian
+    # images don't yet, so we run inside an Arch container until they catch up.
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm \
+            base-devel \
+            cmake \
+            git \
+            gtest \
+            gcc
+
+      - name: Verify GCC 16+
+        run: |
+          g++ --version
+          g++ --version | grep -E 'g\+\+ \([^)]*\) (1[6-9]|[2-9][0-9])\.' \
+            || (echo "Need GCC >= 16 for static reflection" && exit 1)
+
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DLIBCLI_BUILD_TESTS=ON \
+            -DLIBCLI_BUILD_EXAMPLES=ON
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

@@ -1,0 +1,12 @@
+# Normalize line endings on checkout.
+* text=auto eol=lf
+
+# Treat these as binary (no eol normalization, no diffs).
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+
+# Mark as generated so GitHub's diff view collapses them by default.
+docs/html/** linguist-generated

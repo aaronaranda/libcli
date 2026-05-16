@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Annotation-driven option struct API: `cli::desc`, `cli::short_name`, `cli::long_name`,
+  `cli::value_name`, `cli::env`, `cli::positional`, `cli::required`, `cli::hidden`,
+  `cli::repeatable`, `cli::help_flag`, `cli::version_flag`.
+- Program-level annotations: `cli::program`, `cli::version`, `cli::about`, `cli::epilog`,
+  `cli::usage`.
+- `cli::parse<T>(argc, argv)` entry point dispatching on `T`:
+  - Option struct: per-member reflection-driven parse.
+  - `std::variant<Opts...>`: subcommand dispatch.
+- Positional arguments (declaration order), bool flags (presence → true), scalar flags
+  with short/long forms and `--name=value`, vector-typed options (multi-value),
+  repeatable counter flags (`-vvv`).
+- `cli::print_help<T>` with sections for usage, positional, options, subcommands,
+  and program-level about/epilog text.
+- Auto-routed `--help` / `-h` (top-level prints subcommand list; after the subcommand
+  name, forwards to that subcommand's parser).
+- `cli::cstr` + `cli::view_of<>` workaround layer that hides two GCC 16.1 reflection
+  implementation gaps (see README).
+
+### Stubbed (declared, not yet enforced by the parser)
+- `cli::range(min, max)`
+- `cli::choices(...)`
+- `cli::validate_with<&fn>`
+- `cli::on_match<&fn>`
+- `cli::env("VAR")` fallback
+- `std::optional<T>` member types
+- `try_parse<T>` returning `std::expected<T, parse_error>`
+- Clustered short flags (`-abc`)
+
+## [0.0.0] - Initial scaffold
+
+- Project setup: CMake build, googletest hookup, Doxygen, clang-format/-tidy configs.
+
+[Unreleased]: https://github.com/aaronaranda/libcli/compare/v0.0.0...HEAD
+[0.0.0]: https://github.com/aaronaranda/libcli/releases/tag/v0.0.0

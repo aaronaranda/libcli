@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a new capability for libcli
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: |
+        Focus on the user-visible problem, not the implementation. Concrete
+        examples are great.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested API or behaviour
+      description: Sketch how you'd want to write it. Pseudo-code is fine.
+      render: cpp
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered

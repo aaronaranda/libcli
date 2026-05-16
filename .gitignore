@@ -1,0 +1,34 @@
+# Build artifacts
+build/
+build-*/
+out/
+cmake-build-*/
+.cache/
+
+# IDE / editor
+.idea/
+.vscode/
+.vs/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# CMake user files
+CMakeUserPresets.json
+
+# Coverage
+*.gcda
+*.gcno
+*.gcov
+coverage/
+*.lcov
+
+# Doxygen output
+docs/html/
+docs/latex/
+docs/xml/
+
+# Misc
+compile_commands.json
+.ccls-cache/
