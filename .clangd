@@ -1,0 +1,13 @@
+CompileFlags:
+  Add: [-std=c++2c] 
+  Remove: [-freflection]
+# Diagnostics:
+#   Suppress:
+#     - template_different_requires_clause
+#     - unexpected_unqualified_id
+#     - misc-redundant-expression
+#     - expected
+#     - expected_expression
+#     - ovl_no_viable_literal_operator
+  # ClangTidy:
+    # Remove: [cert-dcl58-cpp, misc-redundant-expression]

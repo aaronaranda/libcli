@@ -1,0 +1,48 @@
+name: Bug report
+description: Something doesn't behave as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug. The more we know up front,
+        the faster we can repro and fix.
+
+  - type: input
+    id: compiler
+    attributes:
+      label: Compiler + version
+      placeholder: "g++ (GCC) 16.1.1"
+    validations:
+      required: true
+
+  - type: input
+    id: libcli-version
+    attributes:
+      label: libcli version / commit
+      placeholder: "main @ a1b2c3d"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducer
+      description: A short program that exhibits the bug. Use a fenced code block.
+      render: cpp
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour (include any diagnostics)
+    validations:
+      required: true
