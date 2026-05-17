@@ -51,7 +51,6 @@ SpaceBeforeParens: ControlStatements
 SpacesBeforeTrailingComments: 1
 SpacesInParens: Custom
 SpacesInParensOptions:
-  ExceptDoubleParentheses: true
   InConditionalStatements: false
   InCStyleCasts: false
   InEmptyParentheses: false
