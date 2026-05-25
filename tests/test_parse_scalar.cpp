@@ -1,14 +1,7 @@
-// End-to-end tests for scalar parsing: positional, --long VALUE, -s VALUE,
-// --long=VALUE, and default values when absent.
-
 #include <cli/cli.hpp>
-
 #include <gtest/gtest.h>
 
-#include <array>
-#include <span>
-#include <string>
-#include <string_view>
+
 
 namespace {
 
