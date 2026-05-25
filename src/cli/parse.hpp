@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cli/annotations.hpp>
+#include <cli/builder.hpp>
 #include <cli/concepts.hpp>
+#include <cli/descriptors.hpp>
 #include <cli/detail.hpp>
 #include <cli/error.hpp>
 #include <cli/help.hpp>
@@ -22,7 +24,7 @@
 
 namespace cli::detail {
 
-// Long-form match: --name (with optional --name=value handled by caller).
+// match options in long form --name=value or --name value
 inline auto matches_long(std::string_view arg, std::string_view name) -> bool {
   if (!arg.starts_with("--")) {
     return false;
@@ -35,20 +37,21 @@ inline auto matches_long(std::string_view arg, std::string_view name) -> bool {
   return rest == name;
 }
 
-// Short-form match: -x (only single-letter form for now).
+// match options in short form like -k or -k v
 // TODO: support clustered shorts (-abc), `-x=value`, `-xvalue`.
 inline auto matches_short(std::string_view arg, char ch) -> bool {
   return std::size(arg) == 2 && arg[0] == '-' && arg[1] == ch;
 }
 
-// Pull the value bound to an option after a match: --name=value or next argv slot.
-// Returns the value plus the number of additional args consumed (0 or 1).
+// value bound to option after match or next arg
+// also includes the number of extra args consumed (0 or 1)
 struct value_lookup {
   std::string_view value;
   std::size_t extra_consumed;
   bool found;
 };
 
+// extract value from arg
 inline auto extract_value(std::span<const std::string_view> args, std::size_t pos) -> value_lookup {
   auto arg = args[pos];
   if (arg.starts_with("--")) {
@@ -63,16 +66,12 @@ inline auto extract_value(std::span<const std::string_view> args, std::size_t po
   return {.value = {}, .extra_consumed = 0, .found = false};
 }
 
-// Skeleton single-struct parser. Many features are stubbed but the dispatch
-// shape is in place so we can fill them in incrementally.
+// single struct parser
 template <class Opts>
 auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_view> args)
   -> void {
   constexpr auto ctx = std::meta::access_context::current();
 
-  // ---- Pre-pass: universal --help / -h short-circuit. ----
-  // (A member tagged `cli::help_flag` is the explicit form; this is the
-  //  built-in fallback so help works even without an explicit flag.)
   for (auto arg : args) {
     if (arg == "--help" || arg == "-h") {
       cli::print_help<Opts>(argv0);
@@ -80,25 +79,56 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
     }
   }
 
-  // ---- Collect positional candidates (anything not starting with '-') ----
-  std::vector<std::string_view> positionals;
+  // collect anything that doesn't start with a '-'
+  std::vector<std::string_view> positionals{};
   positionals.reserve(std::size(args));
   for (auto arg : args) {
     if (!arg.starts_with('-') || arg == "-") {
       positionals.push_back(arg);
     }
   }
-  std::size_t positional_idx = 0;
+
+  std::size_t positional_idx{0};
   static constexpr auto members =
     std::define_static_array(std::meta::nonstatic_data_members_of(^^Opts, ctx));
 
-  // ---- Per-member loop ----
+  // member without us needing per-member specialization here.
+  // build the descriptors and call invoke on each option or positional
+  static constexpr auto plan = cli::build<Opts>();
+  for (const auto &opt : plan.options) {
+    if (opt.kind != option_kind::scalar) {
+      continue;
+    }
+    bool matched{false};
+    for (std::size_t i = 0; i < std::size(args); ++i) {
+      if (matches_long(args[i], opt.long_name) || matches_short(args[i], opt.short_name)) {
+        auto vl = extract_value(args, i);
+        if (!vl.found) {
+          std::println(stderr, "Option {} is missing a value", args[i]);
+          std::exit(EXIT_FAILURE);
+        }
+        if (!opt.invoke(&opts, vl.value)) {
+          std::println(stderr, "Failed to parse `{}` value \"{}\"", args[i], vl.value);
+          std::exit(EXIT_FAILURE);
+        }
+        matched = true;
+        break;
+      }
+    }
+    if (!matched && opt.is_required) {
+      std::println(stderr, "Missing required option --{}", opt.long_name);
+      cli::print_help<Opts>(argv0);
+      std::exit(EXIT_FAILURE);
+    }
+  }
+
+  // member loop still handles bool, counter, vector, positional, help, and version
   template for (constexpr auto memb : members) {
     using T = typename[:std::meta::type_of(memb):];
     constexpr cli::member_info mi{memb};
 
     if constexpr (mi.is_help) {
-      // Explicit help flag — already handled by the pre-pass above.
+      // explicit help flag already handled above.
       continue;
     } else if constexpr (mi.is_version) {
       for (auto arg : args) {
@@ -113,7 +143,7 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
       }
       continue;
     } else if constexpr (mi.is_positional) {
-      // Positional. Vector positional captures all remaining; scalar takes one.
+      // handle positional taking the remainder or args
       if constexpr (is_vector<T>) {
         while (positional_idx < std::size(positionals)) {
           typename T::value_type tmp{};
@@ -146,7 +176,7 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
         }
       }
       continue;
-    } else if constexpr (std::is_same_v<T, bool>) {
+    } else if constexpr (is_flag<T>) {
       // Boolean flag: presence -> true.
       for (auto arg : args) {
         if (matches_long(arg, mi.long_name) || matches_short(arg, mi.short_char)) {
@@ -155,8 +185,8 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
         }
       }
       continue;
-    } else if constexpr (mi.is_repeat && std::is_integral_v<T>) {
-      // -vvv style: count occurrences of the short form.
+    } else if constexpr (mi.is_repeat && std::meta::is_integral_type(^^T)) {
+      // -vvv style count occurrences of the short form
       for (auto arg : args) {
         if (matches_long(arg, mi.long_name)) {
           ++opts.[:memb:];
@@ -169,7 +199,7 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
       }
       continue;
     } else if constexpr (is_vector<T>) {
-      // Repeatable value option: --name v1 --name v2.
+      // repeatable value option: --name v1 --name v2.
       for (std::size_t i = 0; i < std::size(args); ++i) {
         if (matches_long(args[i], mi.long_name) || matches_short(args[i], mi.short_char)) {
           auto vl = extract_value(args, i);
@@ -187,51 +217,23 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
         }
       }
       continue;
-    } else {
-      // Generic single-value option.
-      bool matched = false;
-      for (std::size_t i = 0; i < std::size(args); ++i) {
-        if (matches_long(args[i], mi.long_name) || matches_short(args[i], mi.short_char)) {
-          auto vl = extract_value(args, i);
-          if (!vl.found) {
-            std::println(stderr, "Option {} is missing a value", args[i]);
-            std::exit(EXIT_FAILURE);
-          }
-          if (!stream_parse(vl.value, opts.[:memb:])) {
-            std::println(
-              stderr,
-              "Failed to parse `{}` value \"{}\" as {}",
-              args[i],
-              vl.value,
-              std::meta::display_string_of(^^T));
-            std::exit(EXIT_FAILURE);
-          }
-          matched = true;
-          break;
-        }
-      }
-      if (!matched && mi.is_required) {
-        std::println(stderr, "Missing required option --{}", mi.long_name);
-        cli::print_help<Opts>(argv0);
-        std::exit(EXIT_FAILURE);
-      }
-
-      // TODO: range / choices / validate_with enforcement.
-      // TODO: env-var fallback when not matched.
-      // TODO: on_match action invocation.
     }
+
+    // TODO: range / choices / validate_with enforcement.
+    // TODO: env-var fallback when not matched.
+    // TODO: on_match action invocation.
   }
 
   // TODO: report unknown options not matched by any member.
 }
 
-// Subcommand dispatch: pick the variant alternative whose program-name
-// matches argv[1], parse the rest into it, emplace into the variant.
+// handle subcommand
+// pick the variant alt whose program name matches argv[1]
 template <class Variant>
 auto parse_subcommand(std::string_view argv0, std::span<const std::string_view> args) -> Variant {
-  // Top-level --help (only when it's the first token) prints the subcommand
+  // top-level --help (only when it's the first arg) prints the subcommand
   // list. After the subcommand name, --help is forwarded to the matched
-  // subcommand's parser so it can print its own per-command help.
+  // subcommand's parser so it can print its own help.
   if (!std::empty(args) && (args[0] == "--help" || args[0] == "-h")) {
     cli::print_help<Variant>(argv0);
     std::exit(EXIT_SUCCESS);
