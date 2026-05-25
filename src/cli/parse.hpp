@@ -127,7 +127,7 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
       continue;
     } else if constexpr (mi.is_positional) {
       // Positional. Vector positional captures all remaining; scalar takes one.
-      if constexpr (is_vector_v<T>) {
+      if constexpr (is_vector<T>) {
         while (positional_idx < std::size(positionals)) {
           typename T::value_type tmp{};
           if (!stream_parse(positionals[positional_idx], tmp)) {
@@ -181,7 +181,7 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
         }
       }
       continue;
-    } else if constexpr (is_vector_v<T>) {
+    } else if constexpr (is_vector<T>) {
       // Repeatable value option: --name v1 --name v2.
       for (std::size_t i = 0; i < std::size(args); ++i) {
         if (matches_long(args[i], mi.long_name) || matches_short(args[i], mi.short_char)) {
@@ -298,7 +298,7 @@ namespace cli {
  */
 template <parseable_root T>
 auto parse(std::string_view argv0, std::span<const std::string_view> args) -> T {
-  if constexpr (is_variant_v<T>) {
+  if constexpr (is_variant<T>) {
     return detail::parse_subcommand<T>(argv0, args);
   } else {
     T opts{};
