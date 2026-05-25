@@ -54,13 +54,13 @@ auto print_help(std::string_view argv0) -> void {
   std::println("");
   if constexpr (constexpr auto us = detail::get_annotation<usage>(^^T); us) {
     std::println("Usage: {}", us->text);
-  } else if constexpr (is_variant_v<T>) {
+  } else if constexpr (is_variant<T>) {
     std::println("Usage: {} <subcommand> [options]", prog);
   } else {
     std::println("Usage: {} [options]", prog);
   }
 
-  if constexpr (is_variant_v<T>) {
+  if constexpr (is_variant<T>) {
     std::println("\nSubcommands:");
     template for (constexpr std::size_t I : [] {
                     std::array<std::size_t, std::variant_size_v<T>> arr{};
