@@ -1,20 +1,14 @@
-// Sanity checks for the cstr / view_of compile-time-string round trip.
-
 #include <cli/cli.hpp>
-
 #include <gtest/gtest.h>
-
 #include <meta>
 #include <string_view>
 
 struct AnnotatedField {
-  [[=cli::desc("hello world"), =cli::short_name('h')]]
-  int x;
+  [[ = cli::desc("hello world"), = cli::short_name('h') ]] int x;
 };
 
 struct WithPositional {
-  [[=cli::desc("p"), =cli::positional]]
-  int x;
+  [[ = cli::desc("p"), = cli::positional ]] int x;
 };
 
 TEST(annotations, get_desc_returns_attached_text) {
@@ -26,8 +20,7 @@ TEST(annotations, get_desc_returns_attached_text) {
   constexpr auto desc_ann = cli::detail::get_annotation<cli::desc>(members[0]);
   static_assert(desc_ann.has_value());
 
-  constexpr std::string_view text = cli::view_of<desc_ann->text>;
-  EXPECT_EQ(text, "hello world");
+  EXPECT_EQ(std::string_view{desc_ann->text}, "hello world");
 }
 
 TEST(annotations, get_short_name_returns_attached_char) {

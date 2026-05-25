@@ -139,10 +139,10 @@ See [CHANGELOG.md](CHANGELOG.md) for what landed in each release.
 
 ## GCC reflection caveats
 
-libcli papers over two GCC 16.1 implementation gaps internally so users don't have to think about them. Both come up if you try to read annotations yourself:
+A few rough edges in GCC 16.1's reflection implementation that libcli handles internally; documenting them here so contributors don't relearn the lesson:
 
-1. **`std::meta::extract<T>(ann)` throws `reflect_constant failed` when `T` has a `const char*` member that points to a string literal.** libcli works around this by storing annotation strings as `std::meta::info` from `std::meta::reflect_constant_string` (see `cli::cstr`), then splicing the info as a non-type template parameter via `cli::view_of<>`.
-2. **`std::meta::type_of(annotation_info)` returns the type with a top-level `const`.** Direct equality comparisons against `^^T` therefore never match; use `std::meta::remove_cv(type_of(a)) == ^^T` instead. libcli's helpers use `annotations_of_with_type` which handles this internally.
+1. **`extract<T>` rejects `const char*` to a string literal.** `std::meta::extract<T>(ann)` throws `reflect_constant failed` when `T` has a `const char*` member that points to a raw string literal (no stable identity). libcli's string-bearing annotations route the pointer through `std::define_static_string` in their consteval ctors — that promotes the bytes to a static-storage `const char[N]` with reflectable identity, after which `extract` round-trips cleanly.
+2. **`std::meta::type_of(annotation_info)` returns the type with a top-level `const`.** Direct equality comparisons against `^^T` therefore never match. libcli uses `annotations_of_with_type(refl, ^^T)` which handles the cv stripping internally; if you reach for `type_of(a) == ^^T` yourself, wrap with `remove_cv` first.
 
 Both are tracked at [GCC bugzilla](https://gcc.gnu.org/bugzilla/) — replace with concrete bug links once filed.
 

@@ -75,17 +75,19 @@ You won't hit these in user code, but they're useful to know if you crack open t
 
 ### `extract<T>` rejects pointers to string literals
 
-`std::meta::extract<T>(annotation_info)` throws `reflect_constant failed` when `T` has a `const char*` member that points to a string literal. The literal address has no stable reflectable identity in GCC's current implementation. libcli works around this by storing strings as `std::meta::info` produced by `std::meta::reflect_constant_string` (see `cli::cstr`) — that promotes the bytes to a static-storage `const char[N]` with reflectable identity.
+`std::meta::extract<T>(annotation_info)` throws `reflect_constant failed` when `T` has a `const char*` member that points to a string literal. The literal address has no stable reflectable identity in GCC's current implementation.
 
-To read a `cstr` back, splice the info as a non-type template parameter via `cli::view_of<>`:
+The workaround is to promote the bytes to a static-storage `const char[N]` first. `std::define_static_string(sv)` does exactly that and returns the promoted pointer — it's a thin wrapper around `meta::reflect_constant_string + extract<const char*>`. libcli's string-bearing annotations do this in their consteval constructors:
 
 ```cpp
-constexpr auto desc_ann = cli::detail::get_annotation<cli::desc>(memb);
-if constexpr (desc_ann) {
-  std::string_view text = cli::view_of<desc_ann->text>;
-  // ... use text ...
-}
+struct desc {
+  const char* text;
+  consteval desc(std::string_view str) noexcept
+    : text{std::define_static_string(str)} {}
+};
 ```
+
+After that, reading a `desc` member is just a plain `const char*` access — no `view_of` indirection needed.
 
 ### `type_of(annotation_info)` is const-qualified
 
