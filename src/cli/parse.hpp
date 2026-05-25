@@ -92,58 +92,109 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
   static constexpr auto members =
     std::define_static_array(std::meta::nonstatic_data_members_of(^^Opts, ctx));
 
-  // member without us needing per-member specialization here.
-  // build the descriptors and call invoke on each option or positional
+  // switch over option_kind for matching and use the descriptor's invoke for parsing
   static constexpr auto plan = cli::build<Opts>();
   for (const auto &opt : plan.options) {
-    if (opt.kind != option_kind::scalar) {
-      continue;
-    }
-    bool matched{false};
-    for (std::size_t i = 0; i < std::size(args); ++i) {
-      if (matches_long(args[i], opt.long_name) || matches_short(args[i], opt.short_name)) {
-        auto vl = extract_value(args, i);
-        if (!vl.found) {
-          std::println(stderr, "Option {} is missing a value", args[i]);
-          std::exit(EXIT_FAILURE);
+    switch (opt.kind) {
+      case option_kind::help:
+        {
+          for (auto arg : args) {
+            if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
+              cli::print_help<Opts>(argv0);
+              std::exit(EXIT_SUCCESS);
+            }
+          }
+          break;
         }
-        if (!opt.invoke(&opts, vl.value)) {
-          std::println(stderr, "Failed to parse `{}` value \"{}\"", args[i], vl.value);
-          std::exit(EXIT_FAILURE);
+      case option_kind::version:
+        {
+          for (auto arg : args) {
+            if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
+              std::println("{}", plan.version != nullptr ? plan.version : "(no version set)");
+              std::exit(EXIT_SUCCESS);
+            }
+          }
+          break;
         }
-        matched = true;
-        break;
-      }
-    }
-    if (!matched && opt.is_required) {
-      std::println(stderr, "Missing required option --{}", opt.long_name);
-      cli::print_help<Opts>(argv0);
-      std::exit(EXIT_FAILURE);
+      case option_kind::bool_flag:
+        {
+          for (auto arg : args) {
+            if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
+              opt.invoke(&opts, "");
+              break;
+            }
+          }
+          break;
+        }
+      case option_kind::counter:
+        {
+          for (auto arg : args) {
+            if (matches_long(arg, opt.long_name)) {
+              opt.invoke(&opts, "");
+            } else if (arg.starts_with('-') && !arg.starts_with("--")) {
+              for (std::size_t k = 1; k < std::size(arg); ++k) {
+                if (arg[k] == opt.short_name) {
+                  opt.invoke(&opts, "");
+                }
+              }
+            }
+          }
+          break;
+        }
+      case option_kind::scalar:
+        {
+          bool matched{false};
+          for (std::size_t i = 0; i < std::size(args); ++i) {
+            if (matches_long(args[i], opt.long_name) || matches_short(args[i], opt.short_name)) {
+              auto vl = extract_value(args, i);
+              if (!vl.found) {
+                std::println(stderr, "Option {} is missing a value", args[i]);
+                std::exit(EXIT_FAILURE);
+              }
+              if (!opt.invoke(&opts, vl.value)) {
+                std::println(stderr, "Failed to parse `{}` value \"{}\"", args[i], vl.value);
+                std::exit(EXIT_FAILURE);
+              }
+              matched = true;
+              break;
+            }
+          }
+          if (!matched && opt.is_required) {
+            std::println(stderr, "Missing required option --{}", opt.long_name);
+            cli::print_help<Opts>(argv0);
+            std::exit(EXIT_FAILURE);
+          }
+          break;
+        }
+      case option_kind::vector:
+        {
+          for (std::size_t i = 0; i < std::size(args); ++i) {
+            if (matches_long(args[i], opt.long_name) || matches_short(args[i], opt.short_name)) {
+              auto vl = extract_value(args, i);
+              if (!vl.found) {
+                std::println(stderr, "Option {} is missing a value", args[i]);
+                std::exit(EXIT_FAILURE);
+              }
+              if (!opt.invoke(&opts, vl.value)) {
+                std::println(stderr, "Failed to parse `{}` value \"{}\"", args[i], vl.value);
+                std::exit(EXIT_FAILURE);
+              }
+              i += vl.extra_consumed;
+            }
+          }
+          break;
+        }
     }
   }
 
-  // member loop still handles bool, counter, vector, positional, help, and version
+  // Per-member loop now only handles positional arguments; the remaining
+  // template-for + if constexpr branch goes away in commit 5 when positionals
+  // also migrate to the plan.
   template for (constexpr auto memb : members) {
     using T = typename[:std::meta::type_of(memb):];
     constexpr cli::member_info mi{memb};
 
-    if constexpr (mi.is_help) {
-      // explicit help flag already handled above.
-      continue;
-    } else if constexpr (mi.is_version) {
-      for (auto arg : args) {
-        if (matches_long(arg, mi.long_name) || matches_short(arg, mi.short_char)) {
-          if constexpr (constexpr auto v = detail::get_annotation<version>(^^Opts); v) {
-            std::println("{}", v->value);
-          } else {
-            std::println("(no version set)");
-          }
-          std::exit(EXIT_SUCCESS);
-        }
-      }
-      continue;
-    } else if constexpr (mi.is_positional) {
-      // handle positional taking the remainder or args
+    if constexpr (mi.is_positional) {
       if constexpr (is_vector<T>) {
         while (positional_idx < std::size(positionals)) {
           typename T::value_type tmp{};
@@ -175,48 +226,6 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
           std::exit(EXIT_FAILURE);
         }
       }
-      continue;
-    } else if constexpr (is_flag<T>) {
-      // Boolean flag: presence -> true.
-      for (auto arg : args) {
-        if (matches_long(arg, mi.long_name) || matches_short(arg, mi.short_char)) {
-          opts.[:memb:] = true;
-          break;
-        }
-      }
-      continue;
-    } else if constexpr (mi.is_repeat && std::meta::is_integral_type(^^T)) {
-      // -vvv style count occurrences of the short form
-      for (auto arg : args) {
-        if (matches_long(arg, mi.long_name)) {
-          ++opts.[:memb:];
-        } else if (arg.starts_with('-') && !arg.starts_with("--")) {
-          for (std::size_t k = 1; k < std::size(arg); ++k) {
-            if (arg[k] == mi.short_char)
-              ++opts.[:memb:];
-          }
-        }
-      }
-      continue;
-    } else if constexpr (is_vector<T>) {
-      // repeatable value option: --name v1 --name v2.
-      for (std::size_t i = 0; i < std::size(args); ++i) {
-        if (matches_long(args[i], mi.long_name) || matches_short(args[i], mi.short_char)) {
-          auto vl = extract_value(args, i);
-          if (!vl.found) {
-            std::println(stderr, "Option {} is missing a value", args[i]);
-            std::exit(EXIT_FAILURE);
-          }
-          typename T::value_type tmp{};
-          if (!stream_parse(vl.value, tmp)) {
-            std::println("Failed to parse `{}` value \"{}\"", args[i], vl.value);
-            std::exit(EXIT_FAILURE);
-          }
-          opts.[:memb:].push_back(std::move(tmp));
-          i += vl.extra_consumed;
-        }
-      }
-      continue;
     }
 
     // TODO: range / choices / validate_with enforcement.
