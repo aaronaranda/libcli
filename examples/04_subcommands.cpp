@@ -14,17 +14,21 @@
 struct [[=cli::program("build"),
          =cli::about("Compile a target.")]]
 Build {
-  [[=cli::desc("Build target name"), =cli::positional, =cli::required]]
+  [[=cli::desc("Build target name"),
+    =cli::positional,
+    =cli::required]]
   std::string target;
 
-  [[=cli::desc("Optimize for release"), =cli::short_name('r')]]
+  [[=cli::desc("Optimize for release"),
+    =cli::short_name('r')]]
   bool release = false;
 };
 
 struct [[=cli::program("test"),
          =cli::about("Run the test suite.")]]
 Test {
-  [[=cli::desc("Filter tests by substring"), =cli::short_name('f')]]
+  [[=cli::desc("Filter tests by substring"),
+    =cli::short_name('f')]]
   std::string filter;
 };
 
