@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Annotation internals simplified: string-bearing annotations now hold a plain
+  `const char*` (promoted via `std::define_static_string` in a consteval ctor)
+  instead of the previous `cstr { std::meta::info }` wrapper. The `view_of<>`
+  variable template is no longer needed — consumers read annotations as plain
+  `const char*` / `std::string_view`. User-facing syntax (`cli::desc("foo")`)
+  is unchanged.
+
 ### Added
 - Annotation-driven option struct API: `cli::desc`, `cli::short_name`, `cli::long_name`,
   `cli::value_name`, `cli::env`, `cli::positional`, `cli::required`, `cli::hidden`,

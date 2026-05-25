@@ -29,7 +29,9 @@
 
 #include <cli/annotations.hpp>
 #include <cli/concepts.hpp>
+#include <cli/detail.hpp>
 #include <cli/error.hpp>
 #include <cli/help.hpp>
+#include <cli/member_info.hpp>
 #include <cli/parse.hpp>
 #include <cli/validators.hpp>
