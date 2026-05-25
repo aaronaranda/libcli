@@ -15,6 +15,9 @@ consteval auto get_annotation(std::meta::info refl) -> std::optional<A> {
   if (std::empty(anns)) {
     return std::nullopt;
   }
+  if (std::size(anns) > 1) {
+    throw std::meta::exception{"Duplicate annotation", refl};
+  }
   return std::meta::extract<A>(anns[0]);
 }
 
