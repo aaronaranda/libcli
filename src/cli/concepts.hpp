@@ -29,7 +29,7 @@ template <class T>
 concept is_vector = specialization_of<T, std::vector>;
 
 template <class T>
-concept is_flag = std::meta::is_same_type(^^T, bool);
+concept is_flag = std::meta::is_same_type(^^T, ^^bool);
 
 /**
  * @concept stream_parsable
