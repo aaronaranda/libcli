@@ -70,8 +70,6 @@ inline auto extract_value(std::span<const std::string_view> args, std::size_t po
 template <class Opts>
 auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_view> args)
   -> void {
-  constexpr auto ctx = std::meta::access_context::current();
-
   for (auto arg : args) {
     if (arg == "--help" || arg == "-h") {
       cli::print_help<Opts>(argv0);
@@ -89,8 +87,6 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
   }
 
   std::size_t positional_idx{0};
-  static constexpr auto members =
-    std::define_static_array(std::meta::nonstatic_data_members_of(^^Opts, ctx));
 
   // switch over option_kind for matching and use the descriptor's invoke for parsing
   static constexpr auto plan = cli::build<Opts>();
@@ -187,52 +183,42 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
     }
   }
 
-  // Per-member loop now only handles positional arguments; the remaining
-  // template-for + if constexpr branch goes away in commit 5 when positionals
-  // also migrate to the plan.
-  template for (constexpr auto memb : members) {
-    using T = typename[:std::meta::type_of(memb):];
-    constexpr cli::member_info mi{memb};
-
-    if constexpr (mi.is_positional) {
-      if constexpr (is_vector<T>) {
-        while (positional_idx < std::size(positionals)) {
-          typename T::value_type tmp{};
-          if (!stream_parse(positionals[positional_idx], tmp)) {
-            std::println(
-              stderr,
-              "Failed to parse positional `{}` from \"{}\"",
-              mi.long_name,
-              positionals[positional_idx]);
-            std::exit(EXIT_FAILURE);
-          }
-          opts.[:memb:].push_back(std::move(tmp));
-          ++positional_idx;
-        }
-      } else {
-        if (positional_idx < std::size(positionals)) {
-          if (!stream_parse(positionals[positional_idx], opts.[:memb:])) {
-            std::println(
-              stderr,
-              "Failed to parse positional `{}` from \"{}\"",
-              mi.long_name,
-              positionals[positional_idx]);
-            std::exit(EXIT_FAILURE);
-          }
-          ++positional_idx;
-        } else if constexpr (mi.is_required) {
-          std::println(stderr, "Missing required positional argument `{}`", mi.long_name);
-          cli::print_help<Opts>(argv0);
+  // Plan-driven dispatch for positionals. Vector positionals drain all
+  // remaining slots; scalar positionals take the next slot in declaration
+  // order.
+  for (const auto &pos : plan.positionals) {
+    if (pos.is_vector) {
+      while (positional_idx < std::size(positionals)) {
+        if (!pos.invoke(&opts, positionals[positional_idx])) {
+          std::println(
+            stderr,
+            "Failed to parse positional `{}` from \"{}\"",
+            pos.name,
+            positionals[positional_idx]);
           std::exit(EXIT_FAILURE);
         }
+        ++positional_idx;
       }
+    } else if (positional_idx < std::size(positionals)) {
+      if (!pos.invoke(&opts, positionals[positional_idx])) {
+        std::println(
+          stderr,
+          "Failed to parse positional `{}` from \"{}\"",
+          pos.name,
+          positionals[positional_idx]);
+        std::exit(EXIT_FAILURE);
+      }
+      ++positional_idx;
+    } else if (pos.is_required) {
+      std::println(stderr, "Missing required positional argument `{}`", pos.name);
+      cli::print_help<Opts>(argv0);
+      std::exit(EXIT_FAILURE);
     }
-
-    // TODO: range / choices / validate_with enforcement.
-    // TODO: env-var fallback when not matched.
-    // TODO: on_match action invocation.
   }
 
+  // TODO: range / choices / validate_with enforcement.
+  // TODO: env-var fallback when not matched.
+  // TODO: on_match action invocation.
   // TODO: report unknown options not matched by any member.
 }
 
