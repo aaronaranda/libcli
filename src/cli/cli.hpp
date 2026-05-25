@@ -28,7 +28,9 @@
 // For subcommands, hand a std::variant of option structs to cli::parse.
 
 #include <cli/annotations.hpp>
+#include <cli/builder.hpp>
 #include <cli/concepts.hpp>
+#include <cli/descriptors.hpp>
 #include <cli/detail.hpp>
 #include <cli/error.hpp>
 #include <cli/help.hpp>

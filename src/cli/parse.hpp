@@ -63,19 +63,6 @@ inline auto extract_value(std::span<const std::string_view> args, std::size_t po
   return {.value = {}, .extra_consumed = 0, .found = false};
 }
 
-// Parse one stream-readable scalar into `out`.
-template <class T>
-auto stream_parse(std::string_view text, T &out) -> bool {
-  auto iss = std::stringstream{std::string{text}};
-  if constexpr (std::is_same_v<T, std::string>) {
-    out = std::string{text};
-    return true;
-  } else {
-    iss >> out;
-    return !iss.fail();
-  }
-}
-
 // Skeleton single-struct parser. Many features are stubbed but the dispatch
 // shape is in place so we can fill them in incrementally.
 template <class Opts>

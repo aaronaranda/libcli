@@ -1,15 +1,5 @@
-// Subcommand dispatch via std::variant: the right alternative is selected and
-// populated, defaults for other alternatives are untouched.
-
 #include <cli/cli.hpp>
-
 #include <gtest/gtest.h>
-
-#include <array>
-#include <span>
-#include <string>
-#include <string_view>
-#include <variant>
 
 namespace {
 
