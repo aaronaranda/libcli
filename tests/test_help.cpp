@@ -1,11 +1,6 @@
-// Smoke tests: print_help runs to completion without throwing or aborting for
-// the common shapes (plain struct, struct with positional, std::variant).
-
 #include <cli/cli.hpp>
-
-#include <gtest/gtest.h>
-
 #include <cstdio>
+#include <gtest/gtest.h>
 #include <string>
 #include <variant>
 
@@ -23,26 +18,22 @@ struct stdout_silencer {
   ~stdout_silencer() {
     std::freopen("/dev/tty", "w", stdout);
   }
-  stdout_silencer(stdout_silencer const &) = delete;
-  stdout_silencer &operator=(stdout_silencer const &) = delete;
+  stdout_silencer(const stdout_silencer &) = delete;
+  stdout_silencer &operator=(const stdout_silencer &) = delete;
 };
 
-struct [[=cli::program("plain"), =cli::about("Plain struct.")]] Plain {
-  [[=cli::desc("Input"), =cli::positional, =cli::required]]
-  std::string input;
+struct[[ = cli::program("plain"), = cli::about("Plain struct.") ]] Plain {
+  [[ = cli::desc("Input"), = cli::positional, = cli::required ]] std::string input;
 
-  [[=cli::desc("Verbose"), =cli::short_name('v')]]
-  bool verbose = false;
+  [[ = cli::desc("Verbose"), = cli::short_name('v') ]] bool verbose = false;
 };
 
-struct [[=cli::program("foo")]] Foo {
-  [[=cli::desc("Target"), =cli::positional, =cli::required]]
-  std::string target;
+struct[[= cli::program("foo")]] Foo {
+  [[ = cli::desc("Target"), = cli::positional, = cli::required ]] std::string target;
 };
 
-struct [[=cli::program("bar")]] Bar {
-  [[=cli::desc("Filter")]]
-  std::string filter;
+struct[[= cli::program("bar")]] Bar {
+  [[= cli::desc("Filter")]] std::string filter;
 };
 
 using Command = std::variant<Foo, Bar>;

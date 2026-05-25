@@ -7,19 +7,6 @@ project(
   HOMEPAGE_URL "https://github.com/aaronaranda/libcli"
   LANGUAGES CXX)
 
-# Detect whether libcli is the top-level project (vs being consumed via
-# add_subdirectory / FetchContent). We only enable testing/install by default
-# when we're the top-level project.
-if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.21)
-  # PROJECT_IS_TOP_LEVEL is automatic
-else()
-  if("${CMAKE_SOURCE_DIR}" STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}")
-    set(PROJECT_IS_TOP_LEVEL ON)
-  else()
-    set(PROJECT_IS_TOP_LEVEL OFF)
-  endif()
-endif()
-
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

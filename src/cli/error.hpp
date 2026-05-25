@@ -4,6 +4,9 @@
 
 namespace cli {
 
+/**
+ * @enum error_kind
+ */
 enum class error_kind {
   unknown_option,
   missing_value,
@@ -17,6 +20,9 @@ enum class error_kind {
   out_of_range,
 };
 
+/**
+ * @struct parse_error
+ */
 struct parse_error {
   error_kind kind;
   std::string message;

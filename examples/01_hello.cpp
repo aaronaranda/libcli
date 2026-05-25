@@ -11,7 +11,9 @@
 struct [[=cli::program("hello"),
          =cli::about("Greet someone by name.")]]
 Opts {
-  [[=cli::desc("Who to greet"), =cli::positional, =cli::required]]
+  [[=cli::desc("Who to greet"),
+    =cli::positional, 
+    =cli::required]]
   std::string who;
 };
 
