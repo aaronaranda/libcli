@@ -2,13 +2,15 @@
 
 #include <array>
 #include <cli/annotations.hpp>
+#include <cli/builder.hpp>
 #include <cli/concepts.hpp>
+#include <cli/descriptors.hpp>
 #include <cli/detail.hpp>
-#include <cli/member_info.hpp>
 #include <cstddef>
 #include <filesystem>
 #include <meta>
 #include <print>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -38,11 +40,10 @@ namespace cli {
 //   Usage: <usage> | synthesized
 //   Positional arguments:
 //   Options:
-//   Subcommands:
+//   Commands:
 //   <epilog>
 template <class T>
 auto print_help(std::string_view argv0) -> void {
-  constexpr auto ctx = std::meta::access_context::current();
   auto prog = detail::resolve_program_name<T>(argv0);
 
   std::println("\n{}", prog);
@@ -55,22 +56,17 @@ auto print_help(std::string_view argv0) -> void {
   if constexpr (constexpr auto us = detail::get_annotation<usage>(^^T); us) {
     std::println("Usage: {}", us->text);
   } else if constexpr (is_variant<T>) {
-    std::println("Usage: {} <subcommand> [options]", prog);
+    std::println("Usage: {} <command> [options]", prog);
   } else {
     std::println("Usage: {} [options]", prog);
   }
 
   if constexpr (is_variant<T>) {
-    std::println("\nSubcommands:");
-    template for (constexpr std::size_t I : [] {
-                    std::array<std::size_t, std::variant_size_v<T>> arr{};
-                    for (std::size_t i = 0; i < arr.size(); ++i) {
-                      arr[i] = i;
-                    }
-                    return arr;
-                  }()) {
-      using Alt = std::variant_alternative_t<I, T>;
-      constexpr auto alt_refl = std::meta::dealias(^^Alt);
+    //  each variant alternative is its own subcommand
+    std::println("\nCommands:");
+    template for (constexpr std::size_t I : std::views::iota(0uz, std::meta::variant_size(^^T))) {
+      constexpr auto Alt = std::meta::variant_alternative(I, ^^T);
+      constexpr auto alt_refl = std::meta::dealias(Alt);
       constexpr auto alt_program = detail::get_annotation<program>(alt_refl);
       constexpr auto alt_about = detail::get_annotation<about>(alt_refl);
 
@@ -80,35 +76,35 @@ auto print_help(std::string_view argv0) -> void {
       std::println("  {:<20} {}", alt_name, alt_text);
     }
   } else {
+    static constexpr auto plan = cli::build<T>();
+
     bool any_pos = false;
-    template for (constexpr auto memb :
-                  std::define_static_array(std::meta::nonstatic_data_members_of(^^T, ctx))) {
-      constexpr cli::member_info mi{memb};
-      if constexpr (mi.is_positional && !mi.is_hidden) {
-        if (!any_pos) {
-          std::println("\nPositional arguments:");
-          any_pos = true;
-        }
-        std::println("  {:<20} {}", mi.long_name, mi.desc ? mi.desc : "");
+    for (const auto &pos : plan.positionals) {
+      if (pos.is_hidden) {
+        continue;
       }
+      if (!any_pos) {
+        std::println("\nPositional arguments:");
+        any_pos = true;
+      }
+      std::println("  {:<20} {}", pos.name, pos.desc != nullptr ? pos.desc : "");
     }
 
     std::println("\nOptions:");
-    template for (constexpr auto memb :
-                  std::define_static_array(std::meta::nonstatic_data_members_of(^^T, ctx))) {
-      constexpr cli::member_info mi{memb};
-      if constexpr (!mi.is_positional && !mi.is_hidden) {
-        std::string label;
-        label += '-';
-        label += mi.short_char;
-        label += ", --";
-        label += mi.long_name;
-        if (mi.value_name) {
-          label += ' ';
-          label += mi.value_name;
-        }
-        std::println("  {:<28} {}", label, mi.desc ? mi.desc : "");
+    for (const auto &opt : plan.options) {
+      if (opt.is_hidden) {
+        continue;
       }
+      std::string label;
+      label += '-';
+      label += opt.short_name;
+      label += ", --";
+      label += opt.long_name;
+      if (opt.value_name != nullptr) {
+        label += ' ';
+        label += opt.value_name;
+      }
+      std::println("  {:<28} {}", label, opt.desc != nullptr ? opt.desc : "");
     }
   }
 
