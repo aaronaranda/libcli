@@ -8,12 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Parser rearchitected around a compile-time **parse plan**. `cli::build<T>()`
+  produces a `program_descriptor` (flat `option_descriptor` / `positional_descriptor`
+  spans) via `std::meta::substitute` + `std::meta::extract`; `parse_into` and
+  `print_help` are now ordinary runtime loops over those spans instead of
+  `template for` + per-member `if constexpr`. User-facing API is unchanged.
+- Annotation value extraction unified behind a single generic
+  `detail::get_value<A>` (deduced return type, single-field checked) — replaces
+  the per-annotation `get_*` helper functions.
 - Annotation internals simplified: string-bearing annotations now hold a plain
   `const char*` (promoted via `std::define_static_string` in a consteval ctor)
   instead of the previous `cstr { std::meta::info }` wrapper. The `view_of<>`
   variable template is no longer needed — consumers read annotations as plain
   `const char*` / `std::string_view`. User-facing syntax (`cli::desc("foo")`)
   is unchanged.
+
+### Removed
+- `cli/member_info.hpp` — superseded by the descriptor types built in
+  `cli/builder.hpp`.
 
 ### Added
 - Annotation-driven option struct API: `cli::desc`, `cli::short_name`, `cli::long_name`,

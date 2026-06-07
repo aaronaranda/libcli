@@ -15,6 +15,24 @@ struct [[=cli::program("greet"), =cli::about("Say hello.")]] Opts {
 
 Nothing about the parser is registered at runtime — every name, type, default, and validator is read out of the struct at compile time using reflection.
 
+## Architecture: the compile-time parse plan
+
+libcli does not parse `argv` by walking your struct's members at runtime. Instead, `cli::build<T>()` runs at compile time and produces a `program_descriptor` — a flat, reflection-free description of how to parse `T`:
+
+```
+build<T>()  ──►  program_descriptor {
+                   options:     span<option_descriptor>      // one per flag
+                   positionals: span<positional_descriptor>  // one per positional
+                   name / version / about / epilog / usage   // program-level strings
+                 }
+```
+
+Each `option_descriptor` carries the resolved `long_name`, `short_name`, `desc`, `kind` (bool / scalar / vector / counter / help / version), and an `invoke` function pointer. That pointer is the key trick: `cli::build` uses `std::meta::substitute` to instantiate a typed handler (e.g. `invoke_scalar<T, member>`) and `std::meta::extract` to recover it as a plain `bool(*)(void*, std::string_view)`. The member type is baked into the pointer, so the runtime parser can dispatch through it without itself being a template.
+
+The result: `parse_into` and `print_help` are ordinary runtime functions that loop over the descriptor spans — no `template for`, no per-member `if constexpr`. The reflection all happens once, in `build<T>()`, when the plan is constructed. (See [Brevzin's "The Power of `substitute`"](https://brevzin.github.io/c++/2026/03/02/power-of-substitute/) for the underlying technique.)
+
+This is what makes compile-time validation natural: because the plan is a `constexpr` value, a malformed CLI definition (duplicate short name, conflicting annotation) can be rejected with a `static_assert` or a thrown `std::meta::exception` *while building the plan*, before the program ever runs.
+
 ## Annotation reference
 
 ### Member-level
