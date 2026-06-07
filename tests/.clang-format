@@ -1,0 +1,8 @@
+# Examples are showcase code where the visual layout of C++26 annotation
+# blocks (`[[=cli::desc("..."), =cli::positional]]`) matters for readability.
+# clang-format 22.x does not yet understand `[[=value]]` syntax — it inserts
+# operator-style spaces around `=` and collapses multi-line attributes — so
+# we disable it entirely in this directory. Re-enable per file with
+# `// clang-format on` once clang-format learns C++26 annotations.
+DisableFormat: true
+SortIncludes: false

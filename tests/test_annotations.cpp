@@ -4,11 +4,15 @@
 #include <string_view>
 
 struct AnnotatedField {
-  [[ = cli::desc("hello world"), = cli::short_name('h') ]] int x;
+  [[=cli::desc("hello world"),
+    =cli::short_name('h')]] 
+  int x;
 };
 
 struct WithPositional {
-  [[ = cli::desc("p"), = cli::positional ]] int x;
+  [[=cli::desc("p"),
+    =cli::positional]] 
+  int x;
 };
 
 TEST(annotations, get_desc_returns_attached_text) {

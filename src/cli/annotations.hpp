@@ -188,9 +188,10 @@ struct epilog {
  * @brief Override the auto-synthesized `Usage:` line.
  */
 struct usage {
-  const char *text;
   consteval usage(std::string_view str) noexcept
     : text{std::define_static_string(str)} {}
+
+  const char *text;
 };
 
 ///@}

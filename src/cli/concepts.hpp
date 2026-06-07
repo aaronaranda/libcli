@@ -2,10 +2,7 @@
 
 #include <istream>
 #include <meta>
-#include <optional>
-#include <type_traits>
 #include <variant>
-#include <vector>
 
 namespace cli {
 
@@ -30,6 +27,9 @@ concept is_optional = specialization_of<T, std::optional>;
 
 template <class T>
 concept is_vector = specialization_of<T, std::vector>;
+
+template <class T>
+concept is_flag = std::meta::is_same_type(^^T, ^^bool);
 
 /**
  * @concept stream_parsable
