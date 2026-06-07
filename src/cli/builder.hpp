@@ -4,7 +4,6 @@
 #include <cli/concepts.hpp>
 #include <cli/descriptors.hpp>
 #include <cli/detail.hpp>
-#include <cli/member_info.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -112,6 +111,12 @@ consteval auto bind_invoke(std::meta::info memb, option_kind kind)
   return std::meta::extract<bool (*)(void *, std::string_view)>(fn);
 }
 
+// long_name annotation, falling back to the member identifier.
+consteval auto resolve_long_name(std::meta::info info) -> const char * {
+  return get_value<long_name>(info).value_or(
+    std::define_static_string(std::meta::identifier_of(info)));
+}
+
 } // namespace cli::detail
 
 namespace cli {
@@ -132,7 +137,6 @@ consteval auto build() -> program_descriptor {
   std::vector<positional_descriptor> positionals;
 
   for (auto memb : std::meta::nonstatic_data_members_of(^^T, ctx)) {
-    cli::member_info mi{memb};
     auto type = std::meta::type_of(memb);
 
     // classify a per-member helper substituted with the member type.
@@ -145,58 +149,38 @@ consteval auto build() -> program_descriptor {
 
     auto invoke_fn = detail::bind_invoke<T>(memb, cls.kind);
 
-    if (mi.is_positional) {
+    if (detail::has_tag<positional_tag>(memb)) {
       positionals.emplace_back(
         positional_descriptor{
-          .name = mi.long_name,
-          .desc = mi.desc,
-          .is_required = mi.is_required,
+          .name = detail::resolve_long_name(memb),
+          .desc = detail::get_value<desc>(memb).value_or(nullptr),
+          .is_required = detail::has_tag<required_tag>(memb),
           .is_vector = cls.is_vector_member,
-          .is_hidden = mi.is_hidden,
+          .is_hidden = detail::has_tag<hidden_tag>(memb),
           .invoke = invoke_fn});
     } else {
       options.emplace_back(
         option_descriptor{
-          .long_name = mi.long_name,
-          .short_name = mi.short_char,
-          .value_name = mi.value_name,
-          .desc = mi.desc,
-          .env_var = mi.env_var,
-          .is_required = mi.is_required,
-          .is_hidden = mi.is_hidden,
+          .long_name = detail::resolve_long_name(memb),
+          .short_name =
+            detail::get_value<short_name>(memb).value_or(std::meta::identifier_of(memb)[0]),
+          .value_name = detail::get_value<value_name>(memb).value_or(nullptr),
+          .desc = detail::get_value<desc>(memb).value_or(nullptr),
+          .env_var = detail::get_value<env>(memb).value_or(nullptr),
+          .is_required = detail::has_tag<required_tag>(memb),
+          .is_hidden = detail::has_tag<hidden_tag>(memb),
           .kind = cls.kind,
           .invoke = invoke_fn});
     }
   }
 
   // program-level annotations
-  const char *prog_name = nullptr;
-  if (auto a = detail::get_annotation<program>(^^T)) {
-    prog_name = a->value;
-  }
-  const char *prog_ver = nullptr;
-  if (auto a = detail::get_annotation<version>(^^T)) {
-    prog_ver = a->value;
-  }
-  const char *prog_about = nullptr;
-  if (auto a = detail::get_annotation<about>(^^T)) {
-    prog_about = a->text;
-  }
-  const char *prog_epilog = nullptr;
-  if (auto a = detail::get_annotation<epilog>(^^T)) {
-    prog_epilog = a->text;
-  }
-  const char *prog_usage = nullptr;
-  if (auto a = detail::get_annotation<usage>(^^T)) {
-    prog_usage = a->text;
-  }
-
   return program_descriptor{
-    .name = prog_name,
-    .version = prog_ver,
-    .about = prog_about,
-    .epilog = prog_epilog,
-    .usage = prog_usage,
+    .name = detail::get_value<program>(^^T).value_or(nullptr),
+    .version = detail::get_value<version>(^^T).value_or(nullptr),
+    .about = detail::get_value<about>(^^T).value_or(nullptr),
+    .epilog = detail::get_value<epilog>(^^T).value_or(nullptr),
+    .usage = detail::get_value<usage>(^^T).value_or(nullptr),
     .options = std::define_static_array(options),
     .positionals = std::define_static_array(positionals),
   };
