@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cli/annotations.hpp>
 #include <cli/builder.hpp>
 #include <cli/concepts.hpp>
@@ -8,7 +7,6 @@
 #include <cli/detail.hpp>
 #include <cli/error.hpp>
 #include <cli/help.hpp>
-#include <cli/member_info.hpp>
 #include <cli/validators.hpp>
 #include <cstddef>
 #include <cstdlib>
@@ -16,10 +14,9 @@
 #include <print>
 #include <ranges>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
-#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace cli::detail {

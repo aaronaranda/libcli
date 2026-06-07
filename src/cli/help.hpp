@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cli/annotations.hpp>
 #include <cli/builder.hpp>
 #include <cli/concepts.hpp>
