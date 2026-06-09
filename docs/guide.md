@@ -87,32 +87,6 @@ std::visit([](auto& c) { run(c); }, cmd);
 
 Each alternative's invocation name comes from its `cli::program("...")` annotation, falling back to the struct's type identifier. Per-subcommand `--help` works automatically: `myapp build --help` prints `Build`'s help, while `myapp --help` lists the subcommands.
 
-## GCC 16.1 caveats
-
-You won't hit these in user code, but they're useful to know if you crack open the headers.
-
-### `extract<T>` rejects pointers to string literals
-
-`std::meta::extract<T>(annotation_info)` throws `reflect_constant failed` when `T` has a `const char*` member that points to a string literal. The literal address has no stable reflectable identity in GCC's current implementation.
-
-The workaround is to promote the bytes to a static-storage `const char[N]` first. `std::define_static_string(sv)` does exactly that and returns the promoted pointer — it's a thin wrapper around `meta::reflect_constant_string + extract<const char*>`. libcli's string-bearing annotations do this in their consteval constructors:
-
-```cpp
-struct desc {
-  const char* text;
-  consteval desc(std::string_view str) noexcept
-    : text{std::define_static_string(str)} {}
-};
-```
-
-After that, reading a `desc` member is just a plain `const char*` access — no `view_of` indirection needed.
-
-### `type_of(annotation_info)` is const-qualified
-
-`std::meta::type_of(annotation_info) == ^^T` never matches a user-written annotation type because GCC returns the type with a top-level `const`. Use `std::meta::remove_cv(type_of(a)) == ^^T`, or call `std::meta::annotations_of_with_type(refl, ^^T)` which handles the comparison internally.
-
-Both issues are GCC implementation gaps relative to the P2996 proposal and will disappear once they're fixed upstream.
-
 ## Where to go next
 
 - [examples/](../examples/) — small standalone programs.
