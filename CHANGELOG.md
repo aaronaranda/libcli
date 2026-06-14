@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Option values are no longer mis-collected as positional arguments.
+  `parse_into` now walks argv in a single left-to-right pass with a shared
+  cursor, so a flag's value (e.g. the `foo.h` in `--include foo.h target.cpp`)
+  can't also be assigned to a positional.
+- Unknown options and excess positionals are now reported as errors instead
+  of being silently ignored.
+
 ### Changed
 - Parser rearchitected around a compile-time **parse plan**. `cli::build<T>()`
   produces a `program_descriptor` (flat `option_descriptor` / `positional_descriptor`

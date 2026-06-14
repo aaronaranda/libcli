@@ -12,11 +12,9 @@
 #include <cstdlib>
 #include <meta>
 #include <print>
-#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace cli::detail {
@@ -63,10 +61,45 @@ inline auto extract_value(std::span<const std::string_view> args, std::size_t po
   return {.value = {}, .extra_consumed = 0, .found = false};
 }
 
+// Find the option descriptor matching an option token, or nullptr.
+// Handles long (`--name`, `--name=v`), short (`-x`), and clustered counter
+// short forms (`-vvv`). Clustered different shorts (`-abc`) are not yet
+// supported (see P2).
+inline auto match_option(std::span<const option_descriptor> options, std::string_view arg)
+  -> const option_descriptor * {
+  for (const auto &opt : options) {
+    if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
+      return &opt;
+    }
+  }
+  // clustered counter short form
+  if (std::size(arg) > 2 && arg[0] == '-' && arg[1] != '-') {
+    for (const auto &opt : options) {
+      if (opt.kind != option_kind::counter || opt.short_name != arg[1]) {
+        continue;
+      }
+      bool all_same = true;
+      for (std::size_t k = 1; k < std::size(arg); ++k) {
+        if (arg[k] != opt.short_name) {
+          all_same = false;
+          break;
+        }
+      }
+      if (all_same) {
+        return &opt;
+      }
+    }
+  }
+  return nullptr;
+}
+
 // single struct parser
 template <class Opts>
 auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_view> args)
   -> void {
+  static constexpr auto plan = cli::build<Opts>();
+
+  // Built-in --help / -h wins from any position, regardless of other errors.
   for (auto arg : args) {
     if (arg == "--help" || arg == "-h") {
       cli::print_help<Opts>(argv0);
@@ -74,140 +107,88 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
     }
   }
 
-  // collect anything that doesn't start with a '-'
-  std::vector<std::string_view> positionals{};
-  positionals.reserve(std::size(args));
-  for (auto arg : args) {
-    if (!arg.starts_with('-') || arg == "-") {
-      positionals.push_back(arg);
-    }
-  }
-
+  // classify tokens from left to right as an option, positional, or unknown.
+  std::vector<bool> option_seen(std::size(plan.options), false);
+  std::vector<bool> positional_filled(std::size(plan.positionals), false);
   std::size_t positional_idx{0};
 
-  // switch over option_kind for matching and use the descriptor's invoke for parsing
-  static constexpr auto plan = cli::build<Opts>();
-  for (const auto &opt : plan.options) {
-    switch (opt.kind) {
-      case option_kind::help:
-        {
-          for (auto arg : args) {
-            if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
-              cli::print_help<Opts>(argv0);
-              std::exit(EXIT_SUCCESS);
-            }
-          }
+  for (std::size_t i = 0; i < std::size(args); ++i) {
+    auto arg = args[i];
+    bool is_option = arg.starts_with('-') && arg != "-";
+
+    if (is_option) {
+      const option_descriptor *opt = match_option(plan.options, arg);
+      if (opt == nullptr) {
+        std::println(stderr, "Unknown option {}", arg);
+        cli::print_help<Opts>(argv0);
+        std::exit(EXIT_FAILURE);
+      }
+      option_seen[static_cast<std::size_t>(opt - std::data(plan.options))] = true;
+
+      switch (opt->kind) {
+        case option_kind::help:
+          cli::print_help<Opts>(argv0);
+          std::exit(EXIT_SUCCESS);
+        case option_kind::version:
+          std::println("{}", plan.version != nullptr ? plan.version : "(no version set)");
+          std::exit(EXIT_SUCCESS);
+        case option_kind::bool_flag:
+          opt->invoke(&opts, "");
           break;
-        }
-      case option_kind::version:
-        {
-          for (auto arg : args) {
-            if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
-              std::println("{}", plan.version != nullptr ? plan.version : "(no version set)");
-              std::exit(EXIT_SUCCESS);
+        case option_kind::counter:
+          {
+            std::size_t times = matches_long(arg, opt->long_name) ? 1 : (std::size(arg) - 1);
+            for (std::size_t t = 0; t < times; ++t) {
+              opt->invoke(&opts, "");
             }
+            break;
           }
-          break;
-        }
-      case option_kind::bool_flag:
-        {
-          for (auto arg : args) {
-            if (matches_long(arg, opt.long_name) || matches_short(arg, opt.short_name)) {
-              opt.invoke(&opts, "");
-              break;
+        case option_kind::scalar:
+        case option_kind::vector:
+          {
+            auto vl = extract_value(args, i);
+            if (!vl.found) {
+              std::println(stderr, "Option {} is missing a value", arg);
+              std::exit(EXIT_FAILURE);
             }
-          }
-          break;
-        }
-      case option_kind::counter:
-        {
-          for (auto arg : args) {
-            if (matches_long(arg, opt.long_name)) {
-              opt.invoke(&opts, "");
-            } else if (arg.starts_with('-') && !arg.starts_with("--")) {
-              for (std::size_t k = 1; k < std::size(arg); ++k) {
-                if (arg[k] == opt.short_name) {
-                  opt.invoke(&opts, "");
-                }
-              }
+            if (!opt->invoke(&opts, vl.value)) {
+              std::println(stderr, "Failed to parse `{}` value \"{}\"", arg, vl.value);
+              std::exit(EXIT_FAILURE);
             }
+            i += vl.extra_consumed;
+            break;
           }
-          break;
-        }
-      case option_kind::scalar:
-        {
-          bool matched{false};
-          for (std::size_t i = 0; i < std::size(args); ++i) {
-            if (matches_long(args[i], opt.long_name) || matches_short(args[i], opt.short_name)) {
-              auto vl = extract_value(args, i);
-              if (!vl.found) {
-                std::println(stderr, "Option {} is missing a value", args[i]);
-                std::exit(EXIT_FAILURE);
-              }
-              if (!opt.invoke(&opts, vl.value)) {
-                std::println(stderr, "Failed to parse `{}` value \"{}\"", args[i], vl.value);
-                std::exit(EXIT_FAILURE);
-              }
-              matched = true;
-              break;
-            }
-          }
-          if (!matched && opt.is_required) {
-            std::println(stderr, "Missing required option --{}", opt.long_name);
-            cli::print_help<Opts>(argv0);
-            std::exit(EXIT_FAILURE);
-          }
-          break;
-        }
-      case option_kind::vector:
-        {
-          for (std::size_t i = 0; i < std::size(args); ++i) {
-            if (matches_long(args[i], opt.long_name) || matches_short(args[i], opt.short_name)) {
-              auto vl = extract_value(args, i);
-              if (!vl.found) {
-                std::println(stderr, "Option {} is missing a value", args[i]);
-                std::exit(EXIT_FAILURE);
-              }
-              if (!opt.invoke(&opts, vl.value)) {
-                std::println(stderr, "Failed to parse `{}` value \"{}\"", args[i], vl.value);
-                std::exit(EXIT_FAILURE);
-              }
-              i += vl.extra_consumed;
-            }
-          }
-          break;
-        }
+      }
+    } else {
+      // handle positional tokens
+      if (positional_idx >= std::size(plan.positionals)) {
+        std::println(stderr, "Unexpected argument \"{}\"", arg);
+        cli::print_help<Opts>(argv0);
+        std::exit(EXIT_FAILURE);
+      }
+      const auto &pos = plan.positionals[positional_idx];
+      if (!pos.invoke(&opts, arg)) {
+        std::println(stderr, "Failed to parse positional `{}` from \"{}\"", pos.name, arg);
+        std::exit(EXIT_FAILURE);
+      }
+      positional_filled[positional_idx] = true;
+      if (!pos.is_vector) {
+        ++positional_idx;
+      }
     }
   }
 
-  // Plan-driven dispatch for positionals. Vector positionals drain all
-  // remaining slots; scalar positionals take the next slot in declaration
-  // order.
-  for (const auto &pos : plan.positionals) {
-    if (pos.is_vector) {
-      while (positional_idx < std::size(positionals)) {
-        if (!pos.invoke(&opts, positionals[positional_idx])) {
-          std::println(
-            stderr,
-            "Failed to parse positional `{}` from \"{}\"",
-            pos.name,
-            positionals[positional_idx]);
-          std::exit(EXIT_FAILURE);
-        }
-        ++positional_idx;
-      }
-    } else if (positional_idx < std::size(positionals)) {
-      if (!pos.invoke(&opts, positionals[positional_idx])) {
-        std::println(
-          stderr,
-          "Failed to parse positional `{}` from \"{}\"",
-          pos.name,
-          positionals[positional_idx]);
-        std::exit(EXIT_FAILURE);
-      }
-      ++positional_idx;
-    } else if (pos.is_required) {
-      std::println(stderr, "Missing required positional argument `{}`", pos.name);
+  // required options/positionals
+  for (std::size_t o = 0; o < std::size(plan.options); ++o) {
+    if (plan.options[o].is_required && !option_seen[o]) {
+      std::println(stderr, "Missing required option --{}", plan.options[o].long_name);
+      cli::print_help<Opts>(argv0);
+      std::exit(EXIT_FAILURE);
+    }
+  }
+  for (std::size_t p = 0; p < std::size(plan.positionals); ++p) {
+    if (plan.positionals[p].is_required && !positional_filled[p]) {
+      std::println(stderr, "Missing required positional argument `{}`", plan.positionals[p].name);
       cli::print_help<Opts>(argv0);
       std::exit(EXIT_FAILURE);
     }
@@ -216,7 +197,6 @@ auto parse_into(Opts &opts, std::string_view argv0, std::span<const std::string_
   // TODO: range / choices / validate_with enforcement.
   // TODO: env-var fallback when not matched.
   // TODO: on_match action invocation.
-  // TODO: report unknown options not matched by any member.
 }
 
 // handle subcommand
